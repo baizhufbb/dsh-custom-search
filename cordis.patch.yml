@@ -1,0 +1,4 @@
+# dsh-custom-search 自带的补丁层：装进 profile 后自动生效，无需在主 profile 手写 insert
+- insert:
+    - id: dsh-custom-search
+      name: dsh-custom-search

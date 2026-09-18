@@ -1,0 +1,28 @@
+{
+  "name": "dsh-custom-search",
+  "version": "0.1.0",
+  "description": "Universal full-URL search engine adapter (Tavily, SearXNG, etc.) for DeepSeek Harness (dsh)",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/baizhufbb/dsh-custom-search.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "search",
+    "web-search",
+    "tavily",
+    "searxng",
+    "cordis"
+  ],
+  "exports": {
+    ".": "./index.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
