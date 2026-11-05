@@ -2,3 +2,8 @@
 - insert:
     - id: dsh-custom-search
       name: dsh-custom-search
+- id: web
+  config:
+    searchProvider: deepseek-official
+    fetchProvider: http
+

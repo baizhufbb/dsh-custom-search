@@ -1,6 +1,6 @@
 {
   "name": "dsh-custom-search",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Universal full-URL search engine adapter (Tavily, SearXNG, etc.) for DeepSeek Harness (dsh)",
   "type": "module",
   "license": "MIT",
