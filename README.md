@@ -33,7 +33,7 @@
 
 - 🌐 **全称 URL 原样直连**：用户在设置中填入什么完整 URL，就直接请求该地址，**绝不强加 `/messages`，也不拼接任何私有后缀**。
 - 🧩 **无私有厂商硬编码**：不针对任何单一厂商写死逻辑，通用支持 Tavily、SearXNG 等符合 REST 规范的独立搜索服务。
-- ⚡ **原生设置卡片无缝复用**：保留官方 Web UI 的「网页搜索」设置项，无需新建额外的配置面板，直接复用其 `Base URL` 与 `API Key` 字段。
+- ⚡ **复用官方设置卡片**：直接使用官方「网页搜索与获取」设置项的 `Base URL` 与 `API Key` 字段，无需新建配置面板。该卡片下方的提示语「程序追加 /messages」描述的是官方 Messages 协议，对本插件不适用——请直接填写完整 URL。
 - 🔄 **双协议智能自适应**：
   - **大模型协议**：若配置留空或指向 DeepSeek 官方，全自动放行原生逻辑；若填写带 `/messages` 结尾的大模型代理端点，自动消除重复拼接；
   - **独立搜索协议**：若填写标准独立搜索端点（如 Tavily 的 `/search`），自动按通用 REST 规范请求并解析搜索结果列表。
@@ -62,8 +62,8 @@ pnpm dsh plugin --profile web add ./dsh-custom-search
    ```bash
    pnpm dsh web
    ```
-2. 打开浏览器访问 `http://127.0.0.1:3080`，点击右上角 **设置（Settings）** ➡️ **插件配置（Plugin configuration）** ➡️ **网页搜索（Web search）**：
-   - **接口地址（Base URL / Endpoint）**：填入你要调用的完整全称 URL（例如 Tavily: `https://api.tavily.com/search`）；
+2. 打开浏览器访问 `http://127.0.0.1:3080`，点击右上角 **设置（Settings）** ➡️ **插件（Plugins）** ➡️ 分组「**内置插件配置**」➡️ **网页搜索与获取**：
+   - **Base URL**：填入你要调用的完整全称 URL（例如 Tavily: `https://api.tavily.com/search`）。**忽略该字段下方「程序追加 /messages」的提示**——那是官方 Messages 协议的说法，本插件会原样请求你填写的完整 URL；
    - **API Key**：填入对应的搜索引擎密钥（例如 `tvly-dev-...`）。
 3. 点击保存后，在对话框中进行联网搜索，就会自动向你配置的完整端点发起请求。
 
@@ -92,7 +92,7 @@ This plugin seamlessly intercepts the search provider in-place, keeping the nati
 
 - 🌐 **Direct Full-URL Requests**: Requests the exact URL configured by the user, **without appending `/messages` or altering paths**.
 - 🧩 **Zero Vendor Hardcoding**: Completely vendor-agnostic, working out-of-the-box with Tavily, SearXNG, and other REST search endpoints.
-- ⚡ **Native Settings Reuse**: Integrates directly with the built-in "Web search" settings modal (`Base URL` and `API Key` fields).
+- ⚡ **Reuses the Official Settings Card**: Uses the `Base URL` and `API Key` fields of the built-in "Web search and fetch" settings card, with no separate configuration panel. The card's "appends /messages" hint describes the official Messages protocol and does not apply here — enter the full URL as-is.
 - 🔄 **Dual-Protocol Adaptive Routing**:
   - **Messages Protocol**: Falls back to official DeepSeek logic when left blank or targeting official endpoints; strips redundant `/messages` when proxy endpoints already specify it.
   - **Search Protocol**: Automatically routes standard search endpoints (e.g., Tavily's `/search`) via standard REST POST requests and maps source results.
@@ -120,8 +120,8 @@ pnpm dsh plugin --profile web add ./dsh-custom-search
    ```bash
    pnpm dsh web
    ```
-2. Navigate to `http://127.0.0.1:3080`, click **Settings** ➡️ **Plugin configuration** ➡️ **Web search**:
-   - **Base URL / Endpoint**: Enter your full search endpoint (e.g. `https://api.tavily.com/search`).
+2. Navigate to `http://127.0.0.1:3080`, click **Settings** ➡️ **Plugins** ➡️ the **Built-in plugin settings** group ➡️ **Web search and fetch**:
+   - **Base URL**: Enter your full search endpoint (e.g. `https://api.tavily.com/search`). **Ignore the "appends /messages" hint below the field** — it describes the official Messages protocol, and this plugin requests the URL you enter verbatim.
    - **API Key**: Enter your search provider's API key.
 3. Save your settings. Web searches from the agent will now hit your custom search endpoint directly.
 

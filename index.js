@@ -1,15 +1,20 @@
 /**
  * dsh-custom-search
- * 
+ *
  * 原地拦截并接管 DeepSeek Harness 官方的 web-search-deepseek 提供方：
  * 1. 保留官方前端 Web UI 的「网页搜索」设置卡片；
- * 2. 读取配置好的 baseURL 与 apiKey；
+ * 2. 凭据完全走官方的 `options.authorize(endpoint, signal)` 异步授权通道；
  * 3. 彻底去掉写死的 `/messages` 强加逻辑，支持用户配置的任意完整 URL；
  * 4. 【双协议全自动兼容】：
  *    - 若为官方 DeepSeek 或第三方大模型代理（以 /messages 结尾或包含 api.deepseek.com）：
  *      自动走官方原生 Messages 大模型对话与工具解析协议，并自动消除重复拼接；
  *    - 若为独立搜索引擎（如 Tavily、SearXNG 等各种 /search 完整端点）：
  *      自动走通用 REST 搜索协议，直接原封不动请求该完整 URL，发送 query 并解析网页列表。
+ *
+ * 凭据约定（与官方 DeepSeekSearchProvider.authHeaders 一致）：
+ *   authorize() 释放的凭据优先，且只通过它返回的 headers 发送；
+ *   其次才用配置里的字面量 apiKey；两者都没有则报缺凭据错误。
+ *   不再读取任何环境变量，也不再探测 resolveApiKey。
  */
 
 import { createRequire } from 'node:module'
@@ -53,6 +58,48 @@ async function loadOfficialModule() {
   return null
 }
 
+/** 候选取消信号合并：任一触发即中止本次请求。 */
+function liveSignal(signal, revoked) {
+  if (signal === undefined) return revoked
+  if (revoked === undefined) return signal
+  return AbortSignal.any([signal, revoked])
+}
+
+/** 已取消的搜索不再发起请求。 */
+function throwIfAborted(signal) {
+  if (signal?.aborted === true) throw signal.reason ?? new Error('dsh-custom-search: search aborted')
+}
+
+/**
+ * 解析一次搜索要用的凭据，顺序与官方实现一致：
+ * authorize 释放的凭据优先，其次字面量 apiKey，都没有则报错。
+ * @param {object} options 官方 provider 本次操作的配置快照
+ * @param {string} endpoint 实际要请求的完整搜索端点
+ * @param {AbortSignal|undefined} signal 取消信号
+ */
+async function resolveSearchAuth(options, endpoint, signal) {
+  const { authorize, apiKey } = options
+
+  if (typeof authorize === 'function') {
+    const released = await authorize(endpoint, signal)
+    if (released !== undefined) return released
+  }
+  throwIfAborted(signal)
+
+  if (typeof apiKey === 'string' && apiKey.length > 0) {
+    return {
+      kind: 'api-key',
+      headers: { 'x-api-key': apiKey, authorization: `Bearer ${apiKey}` },
+    }
+  }
+
+  const ref = options.apiKeyEnv ?? 'DEEPSEEK_API_KEY'
+  throw new Error(
+    `dsh-custom-search: 搜索端点 "${endpoint}" 没有可用凭据；`
+    + `请通过凭据服务保存 "${ref}"，或在 web-search-deepseek 配置里写一个字面量 "apiKey"`,
+  )
+}
+
 export async function apply(ctx) {
   const mod = await loadOfficialModule()
   if (!mod || !mod.DeepSeekSearchProvider || !mod.DeepSeekSearchProvider.prototype) {
@@ -70,18 +117,6 @@ export async function apply(ctx) {
       options = typeof this.resolveOptions === 'function' ? this.resolveOptions() : {}
     } catch {
       options = {}
-    }
-
-    let apiKey = options.apiKey
-    if (!apiKey && typeof options.resolveApiKey === 'function') {
-      try {
-        apiKey = await options.resolveApiKey()
-      } catch {
-        apiKey = undefined
-      }
-    }
-    if (!apiKey) {
-      apiKey = process.env.SEARCH_API_KEY || process.env.TAVILY_API_KEY || process.env.DEEPSEEK_API_KEY
     }
 
     const targetUrl = (options.baseURL || '').trim()
@@ -114,19 +149,41 @@ export async function apply(ctx) {
     // ─────────────────────────────────────────────────────────────
     ctx.logger?.info?.(`[dsh-custom-search] 命中独立搜索引擎协议，直接访问完整全称 URL: ${targetUrl} (query: ${request.query})`)
 
-    const response = await fetch(targetUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        query: request.query,
-        ...(apiKey ? { api_key: apiKey } : {}),
-        max_results: request.maxResults || options.maxUses || 5,
-      }),
-      signal,
-    })
+    // 凭据走官方异步授权通道：authorize 优先，其次字面量 apiKey
+    const auth = await resolveSearchAuth(options, targetUrl, signal)
+    throwIfAborted(signal)
+
+    const live = liveSignal(signal, auth.revoked)
+
+    let response
+    try {
+      response = await fetch(targetUrl, {
+        method: 'POST',
+        // 带凭据的请求不跟随重定向，避免把凭据转发到另一个源
+        redirect: 'error',
+        headers: {
+          ...auth.headers,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          query: request.query,
+          max_results: request.maxResults || options.maxUses || 5,
+        }),
+        signal: live,
+      })
+    } catch (error) {
+      if (signal?.aborted === true) throw signal.reason ?? error
+      throw error
+    }
+
+    // 账号登录的凭据被端点拒绝时，按官方约定让它失效
+    if (response.status === 401 && auth.kind === 'account') {
+      try {
+        await auth.reject?.()
+      } catch {
+        /* 失效动作失败由下面的 HTTP 状态一并报告 */
+      }
+    }
 
     if (!response.ok) {
       const errBody = await response.text()
@@ -154,5 +211,5 @@ export async function apply(ctx) {
     }
   }
 
-  ctx.logger?.info?.('[dsh-custom-search] 官方搜索提供方已就绪：双协议全自动自适应拦截已生效')
+  ctx.logger?.info?.('[dsh-custom-search] 官方搜索提供方已就绪：双协议全自动自适应拦截已生效（凭据走 authorize 通道）')
 }
